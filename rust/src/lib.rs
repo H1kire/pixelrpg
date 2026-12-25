@@ -76,6 +76,7 @@ struct Enemy {
     y: f32,
     hp: f32,
     attack_timer: f32,
+    slot_id: u32,
 }
 
 #[wasm_bindgen]
@@ -91,6 +92,7 @@ pub struct Game {
     player_attack_timer: f32,
     spawn_timer: f32,
     spawn_seed: u32,
+    next_enemy_slot: u32,
     target_enemy_count: usize,
     is_alive: bool,
 }
@@ -123,11 +125,14 @@ impl Game {
 
     fn spawn_enemy(&mut self) {
         let (x, y) = self.random_position();
+        let slot_id = self.next_enemy_slot;
+        self.next_enemy_slot = (self.next_enemy_slot + 1) % MAX_ENEMIES as u32;
         self.enemies.push(Enemy {
             x,
             y,
             hp: 30.0,
             attack_timer: 0.5,
+            slot_id,
         });
     }
 
@@ -211,6 +216,7 @@ impl Game {
             player_attack_timer: 0.0,
             spawn_timer: ENEMY_RESPAWN_INTERVAL,
             spawn_seed: 0xA341_316C,
+            next_enemy_slot: 0,
             target_enemy_count: 250,
             is_alive: true,
         }
@@ -255,6 +261,7 @@ impl Game {
         self.gold = 0;
         self.player_attack_timer = 0.0;
         self.spawn_timer = ENEMY_RESPAWN_INTERVAL;
+        self.next_enemy_slot = 0;
         self.is_alive = true;
         self.input_x = 0.0;
         self.input_y = 0.0;
@@ -297,18 +304,33 @@ impl Game {
 
         let mut incoming_damage = 0.0;
         for enemy in &mut self.enemies {
-            let dx = self.player.x - enemy.x;
-            let dy = self.player.y - enemy.y;
+            // Assign each enemy a stable point in a compact spiral around the player.
+            // This prevents the entire population from collapsing into one coordinate.
+            let slot = enemy.slot_id as f32;
+            let angle = slot * 2.399_963_1;
+            let desired_radius = 20.0 + slot.sqrt() * 4.8;
+            let target_x = self.player.x + angle.cos() * desired_radius;
+            let target_y = self.player.y + angle.sin() * desired_radius;
+            let dx = target_x - enemy.x;
+            let dy = target_y - enemy.y;
             let distance_squared = dx * dx + dy * dy;
-            let contact_distance = PLAYER_RADIUS + ENEMY_RADIUS;
 
-            if distance_squared > contact_distance * contact_distance {
+            if distance_squared > 4.0 {
                 let distance = distance_squared.sqrt().max(0.001);
-                enemy.x += dx / distance * 68.0 * dt;
-                enemy.y += dy / distance * 68.0 * dt;
-                enemy.x = enemy.x.clamp(ENEMY_RADIUS, ARENA_SIZE - ENEMY_RADIUS);
-                enemy.y = enemy.y.clamp(ENEMY_RADIUS, ARENA_SIZE - ENEMY_RADIUS);
-            } else {
+                let travel = (68.0 * dt).min(distance);
+                enemy.x += dx / distance * travel;
+                enemy.y += dy / distance * travel;
+            }
+
+            enemy.x = enemy.x.clamp(ENEMY_RADIUS, ARENA_SIZE - ENEMY_RADIUS);
+            enemy.y = enemy.y.clamp(ENEMY_RADIUS, ARENA_SIZE - ENEMY_RADIUS);
+
+            let player_dx = self.player.x - enemy.x;
+            let player_dy = self.player.y - enemy.y;
+            let player_distance_squared = player_dx * player_dx + player_dy * player_dy;
+            let attack_distance = PLAYER_RADIUS + ENEMY_RADIUS + 5.0;
+
+            if player_distance_squared <= attack_distance * attack_distance {
                 enemy.attack_timer -= dt;
                 if enemy.attack_timer <= 0.0 {
                     incoming_damage += (5.0 - self.player.defense * 0.25).max(1.0);
@@ -431,6 +453,30 @@ mod tests {
 
         assert_eq!(game.kills, 1);
         assert_eq!(game.enemies.len(), 1);
+    }
+
+    #[test]
+    fn enemy_slots_spread_population_around_player() {
+        let mut game = Game::new();
+        game.set_enemy_count(100);
+        for _ in 0..600 {
+            game.step(1.0 / 60.0);
+        }
+
+        let min_x = game.enemies.iter().map(|enemy| enemy.x).fold(f32::INFINITY, f32::min);
+        let max_x = game.enemies.iter().map(|enemy| enemy.x).fold(f32::NEG_INFINITY, f32::max);
+        let min_y = game.enemies.iter().map(|enemy| enemy.y).fold(f32::INFINITY, f32::min);
+        let max_y = game.enemies.iter().map(|enemy| enemy.y).fold(f32::NEG_INFINITY, f32::max);
+
+        assert!(max_x - min_x > 80.0);
+        assert!(max_y - min_y > 80.0);
+    }
+
+    #[test]
+    fn enemy_slot_ids_stay_within_population_capacity() {
+        let mut game = Game::new();
+        game.set_enemy_count(MAX_ENEMIES);
+        assert!(game.enemies.iter().all(|enemy| enemy.slot_id < MAX_ENEMIES as u32));
     }
 
     #[test]
