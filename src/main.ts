@@ -121,6 +121,7 @@ function updateUi(snapshot: Snapshot): void {
   set("coordinates", `${Math.round(player.x)}, ${Math.round(player.y)}`);
 
   const alive = snapshot.is_alive;
+  set("player-status", alive ? "ACTIVE" : "DEFEATED");
   if (alive !== wasAlive) {
     wasAlive = alive;
     gameOver.hidden = alive;
@@ -179,13 +180,16 @@ modeButton.addEventListener("click", () => {
     : "AUTO: the character finds and attacks the nearest enemy.";
 });
 
-restartButton.addEventListener("click", () => {
+function restartRun(): void {
   game.restart();
   wasAlive = true;
   gameOver.hidden = true;
   status.textContent = "RUST SIMULATION ONLINE";
   accumulator = 0;
-});
+}
+
+restartButton.addEventListener("click", restartRun);
+document.querySelector<HTMLButtonElement>("#game-over-restart")!.addEventListener("click", restartRun);
 
 document.querySelectorAll<HTMLButtonElement>(".class-button").forEach((button) => {
   button.addEventListener("click", () => {
