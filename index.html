@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101114" />
+    <title>PixelRPG — Auto Battler</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">■</span><span>PIXEL<span class="muted">RPG</span></span></div>
+        <div class="top-status"><span class="live-dot"></span><span id="simulation-status">INITIALIZING SIMULATION</span></div>
+      </header>
+      <main class="layout">
+        <aside class="panel left-panel">
+          <div class="panel-heading">CHARACTER</div>
+          <div class="class-picker">
+            <button class="class-button active mage" data-class="mage"><span class="class-dot"></span>MAGE</button>
+            <button class="class-button warrior" data-class="warrior"><span class="class-dot"></span>WARRIOR</button>
+            <button class="class-button archer" data-class="archer"><span class="class-dot"></span>ARCHER</button>
+          </div>
+          <div class="player-card">
+            <div class="player-name"><span id="class-name">Mage</span><span id="level">LV. 1</span></div>
+            <div class="stat-line"><span>HEALTH</span><strong id="health">100 / 100</strong></div>
+            <div class="bar"><div id="health-bar" class="bar-fill health-fill"></div></div>
+            <div class="stat-grid">
+              <div><span>ATTACK</span><strong id="attack">12</strong></div>
+              <div><span>DEFENSE</span><strong id="defense">3</strong></div>
+              <div><span>ATTACK SPEED</span><strong id="attack-speed">1.0</strong></div>
+              <div><span>RANGE</span><strong id="range">150</strong></div>
+            </div>
+            <div class="stat-line xp-label"><span>EXPERIENCE</span><strong id="xp">0 / 30</strong></div>
+            <div class="bar"><div id="xp-bar" class="bar-fill xp-fill"></div></div>
+          </div>
+          <div class="panel-heading section-heading">CONTROL</div>
+          <button id="mode-toggle" class="wide-button">SWITCH TO MANUAL</button>
+          <p class="hint" id="control-hint">AUTO: the character finds and attacks the nearest enemy.</p>
+          <div class="key-hints"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE IN MANUAL MODE</span></div>
+        </aside>
+        <section class="arena-section">
+          <div class="arena-toolbar"><div><span class="toolbar-label">COMBAT ZONE</span><span class="arena-size">2048 × 2048</span></div><div class="wave-label">ENDLESS ARENA <span>●</span></div></div>
+          <div class="arena-frame"><canvas id="arena" aria-label="PixelRPG combat arena"></canvas><div id="loading" class="loading">LOADING RUST SIMULATION…</div></div>
+          <div class="arena-footer"><span>WORLD COORDINATES <strong id="coordinates">1024, 1024</strong></span><span>FPS <strong id="fps">—</strong></span><span>SIMULATION <strong>60 TICK/S</strong></span></div>
+        </section>
+        <aside class="panel right-panel">
+          <div class="panel-heading">BATTLE STATISTICS</div>
+          <div class="metric"><span>ENEMIES ALIVE</span><strong id="enemy-count">0</strong></div>
+          <div class="metric"><span>ELIMINATIONS</span><strong id="kills">0</strong></div>
+          <div class="metric"><span>TOTAL DAMAGE</span><strong id="damage">0</strong></div>
+          <div class="metric"><span>GOLD EARNED</span><strong id="gold">0</strong></div>
+          <div class="panel-heading section-heading">ARENA SETTINGS</div>
+          <label class="setting-label" for="enemy-slider">ENEMY POPULATION <strong id="enemy-setting">250</strong></label>
+          <input id="enemy-slider" type="range" min="10" max="1000" step="10" value="250" />
+          <p class="hint">Maximum planned population: 1,000 enemies on one map.</p>
+          <div class="panel-heading section-heading">PROGRESSION</div>
+          <div class="metric"><span>PLAYER LEVEL</span><strong id="progress-level">1</strong></div>
+          <div class="metric"><span>NEXT LEVEL</span><strong id="next-level">30 XP</strong></div>
+          <div class="metric"><span>STATUS</span><strong class="status-ready">ACTIVE</strong></div>
+        </aside>
+      </main>
+      <footer class="footer"><span>PIXELRPG PROTOTYPE <span class="muted">/ RUST + WASM</span></span><span>BUILD 0.1.0</span></footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
