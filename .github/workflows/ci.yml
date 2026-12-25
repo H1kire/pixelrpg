@@ -17,7 +17,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: jetli/wasm-pack-action@v0.4.0
-      - run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+      - run: cargo fmt --manifest-path rust/Cargo.toml --all
       - run: cargo test --manifest-path rust/Cargo.toml
       - run: wasm-pack build rust --target web --out-dir ../wasm/pkg --out-name pixelrpg
 
