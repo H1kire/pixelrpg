@@ -4,7 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101114" />
-    <link rel="stylesheet" href="/src/style.css" />
     <title>PixelRPG — Auto Battler</title>
   </head>
   <body>
@@ -36,12 +35,17 @@
           </div>
           <div class="panel-heading section-heading">CONTROL</div>
           <button id="mode-toggle" class="wide-button">SWITCH TO MANUAL</button>
+          <button id="restart-button" class="wide-button restart-button">RESTART RUN</button>
           <p class="hint" id="control-hint">AUTO: the character finds and attacks the nearest enemy.</p>
           <div class="key-hints"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>MOVE IN MANUAL MODE</span></div>
         </aside>
         <section class="arena-section">
           <div class="arena-toolbar"><div><span class="toolbar-label">COMBAT ZONE</span><span class="arena-size">2048 × 2048</span></div><div class="wave-label">ENDLESS ARENA <span>●</span></div></div>
-          <div class="arena-frame"><canvas id="arena" aria-label="PixelRPG combat arena"></canvas><div id="loading" class="loading">LOADING RUST SIMULATION…</div></div>
+          <div class="arena-frame">
+            <canvas id="arena" aria-label="PixelRPG combat arena"></canvas>
+            <div id="loading" class="loading">LOADING RUST SIMULATION…</div>
+            <div id="game-over" class="game-over" hidden><strong>YOU HAVE BEEN DEFEATED</strong><span>Restart the run to fight again.</span><button id="game-over-restart">RESTART</button></div>
+          </div>
           <div class="arena-footer"><span>WORLD COORDINATES <strong id="coordinates">1024, 1024</strong></span><span>FPS <strong id="fps">—</strong></span><span>SIMULATION <strong>60 TICK/S</strong></span></div>
         </section>
         <aside class="panel right-panel">
@@ -53,14 +57,14 @@
           <div class="panel-heading section-heading">ARENA SETTINGS</div>
           <label class="setting-label" for="enemy-slider">ENEMY POPULATION <strong id="enemy-setting">250</strong></label>
           <input id="enemy-slider" type="range" min="10" max="1000" step="10" value="250" />
-          <p class="hint">Maximum planned population: 1,000 enemies on one map.</p>
+          <p class="hint">Target population: up to 1,000 enemies. Defeated enemies are gradually replaced.</p>
           <div class="panel-heading section-heading">PROGRESSION</div>
           <div class="metric"><span>PLAYER LEVEL</span><strong id="progress-level">1</strong></div>
           <div class="metric"><span>NEXT LEVEL</span><strong id="next-level">30 XP</strong></div>
-          <div class="metric"><span>STATUS</span><strong class="status-ready">ACTIVE</strong></div>
+          <div class="metric"><span>STATUS</span><strong id="player-status" class="status-ready">ACTIVE</strong></div>
         </aside>
       </main>
-      <footer class="footer"><span>PIXELRPG PROTOTYPE <span class="muted">/ RUST + WASM</span></span><span>BUILD 0.1.0</span></footer>
+      <footer class="footer"><span>PIXELRPG PROTOTYPE <span class="muted">/ RUST + WASM</span></span><span>BUILD 0.2.0</span></footer>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -1,8 +1,15 @@
+import "./style.css";
+
 type ClassName = "mage" | "warrior" | "archer";
 type Snapshot = {
-  player: { x: number; y: number; hp: number; max_hp: number; level: number; xp: number; xp_to_next: number; attack: number; defense: number; attack_speed: number; range: number; class_name: ClassName };
+  player: {
+    x: number; y: number; hp: number; max_hp: number; level: number; xp: number;
+    xp_to_next: number; attack: number; defense: number; move_speed: number;
+    attack_speed: number; range: number; class_name: ClassName;
+  };
   enemies: { x: number; y: number; hp: number; max_hp: number }[];
-  kills: number; damage: number; gold: number; enemy_count: number; mode: string;
+  kills: number; damage: number; gold: number; enemy_count: number;
+  target_enemy_count: number; mode: string; is_alive: boolean;
 };
 type GameApi = {
   default: () => Promise<void>;
@@ -13,6 +20,7 @@ type GameApi = {
     set_input(x: number, y: number): void;
     set_class(className: string): void;
     set_enemy_count(count: number): void;
+    restart(): void;
   };
 };
 
@@ -21,17 +29,20 @@ const ctx = canvas.getContext("2d", { alpha: false })!;
 const loading = document.querySelector<HTMLDivElement>("#loading")!;
 const status = document.querySelector<HTMLElement>("#simulation-status")!;
 const modeButton = document.querySelector<HTMLButtonElement>("#mode-toggle")!;
+const restartButton = document.querySelector<HTMLButtonElement>("#restart-button")!;
 const enemySlider = document.querySelector<HTMLInputElement>("#enemy-slider")!;
+const gameOver = document.querySelector<HTMLDivElement>("#game-over")!;
 const keys = new Set<string>();
 const WORLD_SIZE = 2048;
 const FIXED_STEP = 1 / 60;
+const MAX_FRAME_TIME = 0.1;
 let game: InstanceType<GameApi["Game"]>;
-let latest: Snapshot | null = null;
 let manual = false;
 let lastFrame = 0;
 let accumulator = 0;
 let frames = 0;
 let fpsTime = 0;
+let wasAlive = true;
 
 function resizeCanvas(): void {
   const rect = canvas.getBoundingClientRect();
@@ -47,6 +58,8 @@ function draw(snapshot: Snapshot): void {
   const mapSize = WORLD_SIZE * scale;
   const offsetX = (width - mapSize) / 2;
   const offsetY = (height - mapSize) / 2;
+  const pixel = Math.max(2, Math.round(5 * Math.min(window.devicePixelRatio || 1, 2)));
+
   ctx.fillStyle = "#08090b";
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = "#77797d";
@@ -56,66 +69,104 @@ function draw(snapshot: Snapshot): void {
   ctx.strokeRect(offsetX, offsetY, mapSize, mapSize);
 
   for (const enemy of snapshot.enemies) {
-    const x = offsetX + enemy.x * scale;
-    const y = offsetY + enemy.y * scale;
+    const x = Math.round(offsetX + enemy.x * scale);
+    const y = Math.round(offsetY + enemy.y * scale);
     ctx.fillStyle = "#f1d8d8";
-    ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
+    ctx.fillRect(x - pixel / 2, y - pixel / 2, pixel, pixel);
     ctx.fillStyle = "#c85b62";
-    ctx.fillRect(x - 1, y - 1, 2, 2);
+    ctx.fillRect(x - pixel / 4, y - pixel / 4, Math.max(1, pixel / 2), Math.max(1, pixel / 2));
   }
 
   const player = snapshot.player;
-  const colors: Record<ClassName, string> = { mage: "#b65cff", warrior: "#ff4c4c", archer: "#43d477" };
-  const px = offsetX + player.x * scale;
-  const py = offsetY + player.y * scale;
+  const colors: Record<ClassName, string> = {
+    mage: "#b65cff",
+    warrior: "#ff4c4c",
+    archer: "#43d477",
+  };
+  const px = Math.round(offsetX + player.x * scale);
+  const py = Math.round(offsetY + player.y * scale);
   ctx.fillStyle = "#171719";
-  ctx.fillRect(px - 5, py - 5, 10, 10);
+  ctx.fillRect(px - pixel, py - pixel, pixel * 2, pixel * 2);
   ctx.fillStyle = colors[player.class_name];
-  ctx.fillRect(px - 3, py - 3, 6, 6);
+  ctx.fillRect(px - Math.ceil(pixel / 2), py - Math.ceil(pixel / 2), pixel, pixel);
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(px - 1, py - 1, 2, 2);
 }
 
-function updateUi(s: Snapshot): void {
-  const p = s.player;
-  const set = (id: string, value: string | number) => { document.getElementById(id)!.textContent = String(value); };
-  set("class-name", p.class_name[0].toUpperCase() + p.class_name.slice(1));
-  set("level", `LV. ${p.level}`);
-  set("health", `${Math.ceil(p.hp)} / ${p.max_hp}`);
-  document.querySelector<HTMLElement>("#health-bar")!.style.width = `${Math.max(0, p.hp / p.max_hp * 100)}%`;
-  set("attack", p.attack); set("defense", p.defense); set("attack-speed", p.attack_speed.toFixed(1)); set("range", p.range);
-  set("xp", `${p.xp} / ${p.xp_to_next}`);
-  document.querySelector<HTMLElement>("#xp-bar")!.style.width = `${Math.min(100, p.xp / p.xp_to_next * 100)}%`;
-  set("enemy-count", s.enemy_count); set("kills", s.kills); set("damage", s.damage); set("gold", s.gold);
-  set("progress-level", p.level); set("next-level", `${p.xp_to_next} XP`);
-  set("coordinates", `${Math.round(p.x)}, ${Math.round(p.y)}`);
+function updateUi(snapshot: Snapshot): void {
+  const player = snapshot.player;
+  const set = (id: string, value: string | number) => {
+    document.getElementById(id)!.textContent = String(value);
+  };
+
+  set("class-name", player.class_name[0].toUpperCase() + player.class_name.slice(1));
+  set("level", `LV. ${player.level}`);
+  set("health", `${Math.ceil(player.hp)} / ${player.max_hp}`);
+  document.querySelector<HTMLElement>("#health-bar")!.style.width =
+    `${Math.max(0, player.hp / player.max_hp * 100)}%`;
+  set("attack", player.attack.toFixed(1));
+  set("defense", player.defense.toFixed(1));
+  set("attack-speed", player.attack_speed.toFixed(1));
+  set("range", player.range);
+  set("xp", `${player.xp} / ${player.xp_to_next}`);
+  document.querySelector<HTMLElement>("#xp-bar")!.style.width =
+    `${Math.min(100, player.xp / player.xp_to_next * 100)}%`;
+  set("enemy-count", snapshot.enemy_count);
+  set("enemy-setting", snapshot.target_enemy_count);
+  set("kills", snapshot.kills);
+  set("damage", snapshot.damage);
+  set("gold", snapshot.gold);
+  set("progress-level", player.level);
+  set("next-level", `${player.xp_to_next} XP`);
+  set("coordinates", `${Math.round(player.x)}, ${Math.round(player.y)}`);
+
+  const alive = snapshot.is_alive;
+  if (alive !== wasAlive) {
+    wasAlive = alive;
+    gameOver.hidden = alive;
+    status.textContent = alive ? "RUST SIMULATION ONLINE" : "PLAYER DEFEATED";
+  }
+}
+
+function readMovementInput(): void {
+  if (!manual) {
+    game.set_input(0, 0);
+    return;
+  }
+
+  const x =
+    (keys.has("d") || keys.has("arrowright") ? 1 : 0) -
+    (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+  const y =
+    (keys.has("s") || keys.has("arrowdown") ? 1 : 0) -
+    (keys.has("w") || keys.has("arrowup") ? 1 : 0);
+  game.set_input(x, y);
 }
 
 function frame(time: number): void {
   if (!lastFrame) lastFrame = time;
-  const elapsed = Math.min((time - lastFrame) / 1000, 0.1);
+  const elapsed = Math.min((time - lastFrame) / 1000, MAX_FRAME_TIME);
   lastFrame = time;
   accumulator += elapsed;
-  if (manual) {
-    const x = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
-    const y = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
-    game.set_input(x, y);
-  } else {
-    game.set_input(0, 0);
-  }
+  readMovementInput();
+
   while (accumulator >= FIXED_STEP) {
     game.step(FIXED_STEP);
     accumulator -= FIXED_STEP;
   }
-  latest = game.snapshot();
-  draw(latest);
-  updateUi(latest);
-  frames++;
+
+  const snapshot = game.snapshot();
+  draw(snapshot);
+  updateUi(snapshot);
+
+  frames += 1;
   fpsTime += elapsed;
   if (fpsTime >= 0.5) {
     document.querySelector("#fps")!.textContent = String(Math.round(frames / fpsTime));
-    frames = 0; fpsTime = 0;
+    frames = 0;
+    fpsTime = 0;
   }
+
   requestAnimationFrame(frame);
 }
 
@@ -127,31 +178,45 @@ modeButton.addEventListener("click", () => {
     ? "MANUAL: move with WASD or arrow keys. Attacks remain automatic."
     : "AUTO: the character finds and attacks the nearest enemy.";
 });
-document.querySelectorAll<HTMLButtonElement>(".class-button").forEach(button => {
+
+restartButton.addEventListener("click", () => {
+  game.restart();
+  wasAlive = true;
+  gameOver.hidden = true;
+  status.textContent = "RUST SIMULATION ONLINE";
+  accumulator = 0;
+});
+
+document.querySelectorAll<HTMLButtonElement>(".class-button").forEach((button) => {
   button.addEventListener("click", () => {
     const chosen = button.dataset.class as ClassName;
     game.set_class(chosen);
-    document.querySelectorAll(".class-button").forEach(b => b.classList.toggle("active", b === button));
+    document.querySelectorAll(".class-button").forEach((item) => {
+      item.classList.toggle("active", item === button);
+    });
   });
 });
+
 enemySlider.addEventListener("input", () => {
-  const count = Number(enemySlider.value);
-  document.querySelector("#enemy-setting")!.textContent = String(count);
-  game.set_enemy_count(count);
+  game.set_enemy_count(Number(enemySlider.value));
 });
-window.addEventListener("keydown", e => {
-  const key = e.key.toLowerCase();
-  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) e.preventDefault();
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+    event.preventDefault();
+  }
   keys.add(key);
 });
-window.addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+
+window.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener("blur", () => keys.clear());
 window.addEventListener("resize", resizeCanvas);
 
 async function start(): Promise<void> {
   try {
-    const wasmUrl = new URL("../wasm/pkg/pixelrpg.js", import.meta.url).href;
-    const wasm = await import(/* @vite-ignore */ wasmUrl) as GameApi;
+    const wasmUrl = new URL("wasm/pixelrpg.js", document.baseURI).href;
+    const wasm = (await import(/* @vite-ignore */ wasmUrl)) as GameApi;
     await wasm.default();
     game = new wasm.Game();
     game.set_enemy_count(Number(enemySlider.value));
@@ -160,9 +225,11 @@ async function start(): Promise<void> {
     status.textContent = "RUST SIMULATION ONLINE";
     requestAnimationFrame(frame);
   } catch (error) {
-    loading.textContent = "WASM NOT BUILT — RUN wasm-pack build rust --target web --out-dir ../wasm/pkg --out-name pixelrpg";
+    loading.textContent =
+      "WASM NOT BUILT — INSTALL wasm-pack AND RUN npm run build:wasm";
     status.textContent = "SIMULATION UNAVAILABLE";
     console.error(error);
   }
 }
+
 void start();
